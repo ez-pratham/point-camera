@@ -1,15 +1,5 @@
 /*
  * POINT CAMERA - MODULAR ESP32 FIRMWARE
- * 
- * Hardware Architecture:
- * - MCU: 36-Pin ESP32 Dev Board (Pluggable on J_ESP_TOP & J_ESP_BOT Female Sockets)
- * - Sensor: OV2640 / OV5640 24-Pin DVP FPC Camera Module (CAM1)
- * - Storage: Reusable Press-on MicroSD SPI Module (J4 Socket)
- * - Display: 0.96" SSD1306 I2C OLED (128x64) (DISP1 Socket)
- * - Navigation: 4 Tactile Push Buttons (SW3 UP, SW4 DOWN, SW5 LEFT, SW6 RIGHT)
- * - Shutter: 1 Tactile Push Button Switch (SW2 SHUTTER)
- * - Power: External 5V USB Power Bank plugged into ESP32 Micro-USB/Type-C Port
- * - Zero Resistors: Pure internal INPUT_PULLUP used for all tactile switches
  */
 
 #include "esp_camera.h"
@@ -20,11 +10,7 @@
 #include <SD.h>
 #include <FS.h>
 
-// ==========================================
-// 1. PIN DEFINITIONS (36-PIN ESP32 MODULAR CARRIER MAP)
-// ==========================================
 
-// I2C OLED Display (0.96" 128x64 SSD1306 via DISP1 Socket)
 #define I2C_SDA_PIN       21   // J_ESP_TOP Pin 18 (GPIO 21 / SDA)
 #define I2C_SCL_PIN       22   // J_ESP_BOT Pin 10 (GPIO 22 / SCL)
 #define OLED_RESET_PIN    -1
@@ -32,20 +18,17 @@
 #define SCREEN_HEIGHT     64
 #define OLED_I2C_ADDR     0x3C
 
-// Tactile Push Buttons (Active LOW with internal INPUT_PULLUP, zero external resistors)
 #define PIN_BTN_SHUTTER   18   // SW2 (Top Shoulder) -> J_ESP_BOT Pin 17 (GPIO 18)
 #define PIN_BTN_UP        15   // SW3 (D-Pad UP)     -> J_ESP_BOT Pin 16 (GPIO 15)
 #define PIN_BTN_RIGHT     2    // SW6 (D-Pad RIGHT)  -> J_ESP_BOT Pin 14 (GPIO 2)
 #define PIN_BTN_LEFT      4    // SW5 (D-Pad LEFT)   -> J_ESP_BOT Pin 13 (GPIO 4)
 #define PIN_BTN_DOWN      17   // SW4 (D-Pad DOWN)   -> J_ESP_BOT Pin 11 (GPIO 17)
 
-// MicroSD Card SPI Interface (J4 Socket to J_ESP_TOP)
 #define PIN_SD_MISO       14   // J4.4 (MISO) -> J_ESP_TOP Pin 12 (GPIO 14)
 #define PIN_SD_MOSI       12   // J4.3 (MOSI) -> J_ESP_TOP Pin 13 (GPIO 12)
 #define PIN_SD_SCK        13   // J4.2 (SCK)  -> J_ESP_TOP Pin 15 (GPIO 13)
 #define PIN_SD_CS         10   // J4.1 (CS)   -> J_ESP_TOP Pin 17 (GPIO 10)
 
-// DVP Camera Interface Pins (OV5640 / OV2640 24-Pin)
 #define PWDN_GPIO_NUM     -1
 #define RESET_GPIO_NUM    -1
 #define XCLK_GPIO_NUM     15
@@ -64,15 +47,13 @@
 #define HREF_GPIO_NUM     2
 #define PCLK_GPIO_NUM     1
 
-// ==========================================
-// 2. GLOBAL OBJECTS & STATE VARIABLES
-// ==========================================
+
 
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET_PIN);
 
 uint32_t photo_counter = 0;
 bool sd_card_mounted = false;
-bool camera_present = false; // True = OV2640 hardware, False = Laptop Webcam fallback over USB
+bool camera_present = false;
 float battery_voltage = 4.2;
 int battery_percent = 100;
 
@@ -87,13 +68,10 @@ enum CameraMode {
 CameraMode current_mode = MODE_NORMAL;
 const char* mode_names[] = {"NORMAL", "RETRO", "B&W", "SEPIA"};
 
-// Debounce Tracking
+
 unsigned long last_shutter_time = 0;
 const unsigned long DEBOUNCE_MS = 250;
 
-// ==========================================
-// 3. HARDWARE INITIALIZATION ROUTINES
-// ==========================================
 
 void init_gpio() {
   pinMode(PIN_BTN_SHUTTER, INPUT_PULLUP);
@@ -109,7 +87,7 @@ void init_oled() {
     Serial.println("[ERROR] SSD1306 allocation failed");
     return;
   }
-  display.setRotation(2); // 180-degree flipped orientation so inverted physical module displays right side up!
+  display.setRotation(2); 
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
@@ -136,7 +114,7 @@ void init_sd() {
       if (!SD.exists("/DCIM")) {
         SD.mkdir("/DCIM");
       }
-      // Scan for existing photos to set photo counter
+ 
       File root = SD.open("/DCIM");
       if (root) {
         File file = root.openNextFile();
@@ -174,8 +152,8 @@ bool init_camera() {
   config.pin_reset    = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size   = FRAMESIZE_QSXGA; // 2560x1920 (5MP) or UXGA (1600x1200)
-  config.jpeg_quality = 10;              // 10 = High Quality (0-63)
+  config.frame_size   = FRAMESIZE_QSXGA; 
+  config.jpeg_quality = 10;           
   config.fb_count     = 2;
   config.fb_location  = CAMERA_FB_IN_PSRAM;
   config.grab_mode    = CAMERA_GRAB_LATEST;
@@ -186,7 +164,7 @@ bool init_camera() {
     return false;
   }
 
-  // Sensor adjustments
+
   sensor_t *s = esp_camera_sensor_get();
   if (s != NULL) {
     s->set_brightness(s, 0);     // -2 to 2
@@ -199,23 +177,17 @@ bool init_camera() {
   return true;
 }
 
-// ==========================================
-// 4. POWER MONITORING (USB POWER BANK)
-// ==========================================
+
 
 void update_battery() {
   battery_voltage = 5.0;
   battery_percent = 100;
 }
 
-// ==========================================
-// 5. OLED HUD DISPLAY REFRESH
-// ==========================================
-
 void update_display(const char* status_msg = NULL) {
   display.clearDisplay();
   
-  // Header: Power Status & Mode
+
   display.setTextSize(1);
   display.setCursor(0, 0);
   display.printf("PWR: USB 5V [OK]");
@@ -223,12 +195,10 @@ void update_display(const char* status_msg = NULL) {
   display.setCursor(0, 14);
   display.printf("MODE: [%s]", mode_names[current_mode]);
 
-  // Main Counter
   display.setTextSize(2);
   display.setCursor(0, 28);
   display.printf("#%04d", photo_counter);
 
-  // Storage / Status
   display.setTextSize(1);
   display.setCursor(0, 52);
   if (status_msg != NULL) {
@@ -243,12 +213,8 @@ void update_display(const char* status_msg = NULL) {
   display.display();
 }
 
-// ==========================================
-// 6. PHOTO CAPTURE PIPELINE
-// ==========================================
-
 void capture_photo() {
-  // Shutter Flash Animation
+
   display.invertDisplay(true);
   delay(60);
   display.invertDisplay(false);
@@ -256,9 +222,7 @@ void capture_photo() {
   photo_counter++;
 
   if (camera_present) {
-    // -------------------------------------------------------------
-    // OPTION A: PHYSICAL HARDWARE CAMERA (OV2640 / OV5640)
-    // -------------------------------------------------------------
+  
     if (!sd_card_mounted) {
       update_display("ERR: NO SD CARD");
       delay(1000);
@@ -291,11 +255,7 @@ void capture_photo() {
 
     esp_camera_fb_return(fb);
   } else {
-    // -------------------------------------------------------------
-    // OPTION B: LAPTOP WEBCAM FALLBACK MODE (VIA USB SERIAL)
-    // -------------------------------------------------------------
-    // Camera module not detected on PCB -> Trigger Laptop's built-in webcam!
-    // Open webcam_bridge.html in Chrome/Edge or run laptop_webcam_bridge.py
+  
     Serial.printf("CMD:CAPTURE|COUNT:%04d|MODE:%s\n", photo_counter, mode_names[current_mode]);
     Serial.printf("[WEBCAM TRIGGER] Snapped via Laptop Webcam! Image: IMG_%04d.JPG [Mode: %s]\n", photo_counter, mode_names[current_mode]);
 
@@ -307,9 +267,6 @@ void capture_photo() {
   delay(600);
 }
 
-// ==========================================
-// 7. SETUP & LOOP
-// ==========================================
 
 void setup() {
   Serial.begin(115200);
@@ -322,7 +279,7 @@ void setup() {
   init_oled();
   init_sd();
 
-  // Test Camera Module Presence
+  
   camera_present = init_camera();
 
   if (camera_present) {
@@ -343,7 +300,7 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // 1. Shutter Button Trigger (SW2 / GPIO 18)
+
   if (digitalRead(PIN_BTN_SHUTTER) == LOW) {
     if (now - last_shutter_time > DEBOUNCE_MS) {
       last_shutter_time = now;
@@ -352,32 +309,31 @@ void loop() {
     }
   }
 
-  // 2. D-Pad Mode Switching (RIGHT button cycles color profiles)
+ 
   if (digitalRead(PIN_BTN_RIGHT) == LOW) {
     if (now - last_shutter_time > DEBOUNCE_MS) {
       last_shutter_time = now;
       current_mode = (CameraMode)((current_mode + 1) % MODE_COUNT);
 
-      // Notify laptop webcam bridge to switch real-time filter in sync!
       Serial.printf("CMD:FILTER|MODE:%s\n", mode_names[current_mode]);
 
       if (camera_present) {
         sensor_t *s = esp_camera_sensor_get();
         if (s != NULL) {
-          if (current_mode == MODE_NORMAL)      s->set_special_effect(s, 0); // No effect
+          if (current_mode == MODE_NORMAL)      s->set_special_effect(s, 0); 
           else if (current_mode == MODE_RETRO_WARM) {
             s->set_special_effect(s, 0);
-            s->set_saturation(s, 2); // Vivid Retro
+            s->set_saturation(s, 2);
           }
-          else if (current_mode == MODE_BW)     s->set_special_effect(s, 2); // Grayscale
-          else if (current_mode == MODE_SEPIA)  s->set_special_effect(s, 1); // Sepia
+          else if (current_mode == MODE_BW)     s->set_special_effect(s, 2); 
+          else if (current_mode == MODE_SEPIA)  s->set_special_effect(s, 1); 
         }
       }
       update_display();
     }
   }
 
-  // Periodic battery update every 5 seconds
+
   static unsigned long last_bat_update = 0;
   if (now - last_bat_update > 5000) {
     last_bat_update = now;
