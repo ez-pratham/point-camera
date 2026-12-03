@@ -67,8 +67,6 @@ Every section of the carrier board is ergonomically laid out so that the bare PC
 | **Estimated total shipping** | 1 | — | — | $0.00 | — |
 | **Total Project Cost** | **9** | — | — | **$55.06** | — |
 
-*Downloadable spreadsheet format is available at [BOM.csv](BOM.csv).*
-
 ---
 
 ## How to Build
@@ -98,7 +96,7 @@ Every section of the carrier board is ergonomically laid out so that the bare PC
 
 ## Software
 
-The firmware supports physical hardware, the Wokwi online web simulator, and live laptop webcam streaming via serial bridge.
+The firmware supports physical hardware
 
 ### Arduino IDE Upload Instructions
 1. Open the Arduino IDE (v2.0 or newer).
@@ -118,22 +116,12 @@ The firmware supports physical hardware, the Wokwi online web simulator, and liv
 7. Select your COM port and hit **Upload**!
 
 ---
-
-## 💻 Wokwi Browser Simulation
-
-Test the entire camera circuit directly in your web browser using **[Wokwi](https://wokwi.com)**:
-- Full wiring diagram connecting the ESP32 MCU, 0.96" SSD1306 OLED, SPI MicroSD card, and 5 tactile push buttons.
-- Test shutter clicks, live HUD updates, filter switching, and virtual SD card JPEG saving.
-- Check out the **[`wokwi/` directory](wokwi/README.md)** for 3-step launch instructions!
-
 ---
 
 ## KiCad & Production Files
 
-All hardware design files are verified with KiCad 10.0 and have achieved a verified **0 DRC violation, 0 unconnected item** score:
 
 - **KiCad PCB Layout**: [diy_camera.kicad_pcb](diy_camera.kicad_pcb)
 - **Fabrication Gerber Archive**: [gerbers/](gerbers/) *(RS-274X Gerbers & Excellon drill files)*
 - **Bill of Materials Spreadsheet**: [BOM.csv](BOM.csv)
 - **Bill of Materials Documentation**: [BOM.md](BOM.md)
-- **KiCad DRC Verification Report**: [diy_camera-drc.rpt](diy_camera-drc.rpt) *(0 errors)*
