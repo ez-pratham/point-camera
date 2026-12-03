@@ -122,6 +122,6 @@ The firmware supports physical hardware
 
 
 - **KiCad PCB Layout**: [diy_camera.kicad_pcb](diy_camera.kicad_pcb)
-- **Fabrication Gerber Archive**: [gerbers/](gerbers/) *(RS-274X Gerbers & Excellon drill files)*
+- **Fabrication Gerber Archive**: [gerbers/](gerbers/)
 - **Bill of Materials Spreadsheet**: [BOM.csv](BOM.csv)
 - **Bill of Materials Documentation**: [BOM.md](BOM.md)
