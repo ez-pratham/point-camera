@@ -8,14 +8,10 @@ When the **MODE** button is pressed, the camera cycles between 4 distinct photog
 
 ## Photos & Screenshots
 
-### Isometric 3D View (Full Assembly)
-![Isometric 3D View](images/pcb_3d_iso.png)
-
-### Top View (Silkscreen Pin Labels & Controls)
-![Top View](images/pcb_3d_front.png)
-
-### Bottom View (Solid Ground Plane & Interconnects)
-![Bottom View](images/pcb_3d_rear.png)
+### Front View 
+![Front View](images/pcb_3d_front.png)
+### Rear View 
+![Rear View](images/pcb_3d_rear.png)
 
 ---
 
