@@ -9,8 +9,8 @@
 
 // Pins
 #define OLED_SDA 13
-#define OLED_SCL 4   // PCB uses GPIO 4 (avoid GPIO 3, which conflicts with ESP32-CAM-MB RX)
-#define BTN_PIN  12  // Resistor-ladder ADC input on PCB
+#define OLED_SCL 4   
+#define BTN_PIN  12  
 
 // AI-Thinker ESP32-CAM camera pins
 #define PWDN_GPIO_NUM   32
