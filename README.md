@@ -14,36 +14,12 @@ When the **MODE** button is pressed, the camera cycles between 4 distinct photog
 ![Rear View](images/pcb_3d_rear.png)
 
 ---
-
 ## How It Works
 
-### How the parts fit on the camera
-
-Every section of the carrier board is ergonomically laid out so that the bare PCB can be used directly as a standalone point-and-shoot camera without needing any 3D-printed enclosure:
-
-1. **Center Viewfinder (Optical Aperture & Slider Grooves)**:
-   - A $42.0 \times 34.0\text{ mm}$ clear rectangular optical aperture is centered on the PCB.
-   - Recessed vertical guide channels (`GROOVE-L` at $X = 38.5\text{ mm}$ and `GROOVE-R` at $X = 87.5\text{ mm}$) are routed directly into the inner side walls of the PCB.
-   - Solid $3.5\text{ mm}$ horizontal bottom stop shelves at $Y = 31.0\text{ mm}$ hold a clear glass or acrylic viewfinder sheet in place, sliding in directly from the top edge.
-
-2. **Left Wing Core (Microcontroller & Power Bay)**:
-   - An **ESP32 36-Pin Development Board (NodeMCU-32S / ESP-WROOM-32)** is mounted into female socket headers (`J_ESP_TOP` and `J_ESP_BOT`) with zero desoldering.
-   - The ESP32's onboard USB-C / Micro-USB connector faces downwards at the bottom edge, allowing direct plug-in power from any portable 5V USB power bank.
-
-3. **Top Shoulder (Ergonomic Shutter Button)**:
-   - A tactile push button switch (`SW2`) is positioned at the top-left shoulder of the board ($X = 14.0\text{ mm}$, $Y = 7.0\text{ mm}$).
-   - It connects directly between `GPIO 18` and ground using the ESP32's internal `INPUT_PULLUP` (zero external resistors!).
-
-4. **Right Wing (Inverted OLED HUD & Storage Bay)**:
-   - **Inverted 0.96" SSD1306 I2C OLED (`DISP1`)**: Mounted upside down with the display glass extending outward towards $Y = 0.0\text{ mm}$ to eliminate physical collisions with the adjacent SD module. Rendered right-side up in firmware via `display.setRotation(2);`.
-   - **Reusable SPI MicroSD Module (`J4`)**: Plugs into a 6-pin female socket (`[CS, SCK, MOSI, MISO, 3.3V, GND]`) for tool-free MicroSD card swapping and photo saving under `/DCIM/IMG_xxxx.JPG`.
-
-5. **Center Bottom (24-Pin DVP Camera Sensor)**:
-   - A high-density **Hirose FH12-24S-0.5SH bottom-contact FPC connector (`CAM1`)** drives an **OV2640 (2 MP)** or **OV5640 (5 MP)** image sensor ribbon cable.
-
-6. **Right Bottom (4-Way Navigation D-Pad)**:
-   - A cluster of tactile buttons (`SW3` UP, `SW4` DOWN, `SW5` LEFT, `SW6` RIGHT) lets you cycle color profiles, adjust exposure compensation (EV), and open the photo playback gallery.
-
+- **Camera & USB Board:** The ESP32-CAM plugs into the front middle with the lens facing out, and the USB programmer plugs into the back bottom-left corner so flashing code is easy. Running the MicroSD slot in 1-bit mode frees up three pins for the screen and buttons.
+- **Buttons:** You get a top Shutter button and a 4-way D-Pad (`UP`, `DOWN`, `MODE`, `STAT`) on the right side. All 5 buttons read through one pin (`GPIO 12`) using a small resistor ladder.
+- **Screen & Viewfinder:** A small 0.96" OLED at the bottom-right shows your active filter, photo count, and SD space. Above the camera is a 47 × 38.5 mm cutout for an acrylic viewfinder window.
+- **Battery Power:** A 3.7V LiPo battery connects through a power switch to a 5V boost module to run the camera reliably, with two diodes protecting the battery and USB power from colliding.
 ---
 
 ## Bill of Materials (BOM)
