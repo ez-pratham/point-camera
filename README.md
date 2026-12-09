@@ -43,27 +43,13 @@ When the **MODE** button is pressed, the camera cycles between 4 distinct photog
 
 ## How to Build
 
-1. **Solder the Low-Profile Surface Mount FPC Connector**:
-   - Align the 24-pin 0.5mm pitch `CAM1` connector onto the SMD pads at the bottom center of the board.
-   - Solder using a fine-tip soldering iron or solder paste and hot air.
-2. **Solder the Tactile Push Buttons**:
-   - Insert and solder the 5× 6×6×5mm tactile buttons: `SW2` (Shutter), `SW3` (UP), `SW4` (DOWN), `SW5` (LEFT), and `SW6` (RIGHT).
-3. **Solder the Female Socket Headers**:
-   - Solder the 2× 1×18 female socket headers for the ESP32 (`J_ESP_TOP` and `J_ESP_BOT`).
-   - Solder the 1×4 female socket header for the OLED display (`DISP1`).
-   - Solder the 1×6 female socket header for the MicroSD module (`J4`).
-4. **Mount the M2.5 Brass Standoffs**:
-   - Fasten the 6× M2.5 brass standoffs through mounting holes `H1` to `H6` to protect the PCB back and give it a firm grip.
-5. **Slide in the Viewfinder Sheet**:
-   - Slide the clear acrylic or glass sheet ($48.5 \times 32 \times 1.5\text{ mm}$) into the left and right side-wall grooves (`GROOVE-L` and `GROOVE-R`) until it rests on the bottom stop shelves.
-6. **Plug In the Modular Breakout Boards**:
-   - Insert the ESP32 board into `J_ESP_TOP` and `J_ESP_BOT`.
-   - Plug the 0.96" SSD1306 OLED into `DISP1` (glass facing downward).
-   - Plug the SPI MicroSD card module into `J4`.
-   - Insert the 24-pin FPC camera ribbon into `CAM1` and lock the flip latch.
-7. **Connect USB Power & Shoot**:
-   - Plug any standard 5V USB power bank into the ESP32 USB port. Aim through the optical viewfinder and press the Shutter button!
-
+1. **Resistors & Diodes (Front):** Solder the 6 resistors (`R1`–`R6`) and the two `1N5819` diodes (`D1`, `D2`, matching the cathode band to `K`) on the front side, then trim the leads flush.
+2. **Buttons & OLED Header (Rear):** Solder the 5 tactile switches (`SW2`–`SW6`) and the 4-pin female OLED header (`DISP1`) on the back side.
+3. **ESP32-CAM & USB Headers:** Solder the two 1×8 female headers for the ESP32-CAM on the front (`J_CAM_TOP`, `J_CAM_BOT`) and the two 1×8 male headers for the ESP32-CAM-MB on the back bottom-left (`J_MB_L`, `J_MB_R`).
+4. **Power Parts:** Set the MT3608 boost module to ~5.3V first, then solder it to the front (`OUT+`/`OUT-` left, `VIN+`/`VIN-` right). Solder the slide switch (`SW1`) and battery connector (`J_BATT`) on the back.
+5. **Standoffs & Modules:** Attach the M2.5 brass standoffs (`H1`–`H6`). Plug in the ESP32-CAM (lens facing out), OLED screen, MicroSD card (into the ESP32-CAM slot), ESP32-CAM-MB (optional after flashing), and 3.7V LiPo battery.
+6. **Final Check:** Inspect all solder joints, confirm battery `+`/`-` polarity and module orientation, and check for shorts with a multimeter.
+7. **Power On & Test:** Flip the power switch `ON` and verify the OLED, shutter/D-Pad buttons, camera capture, and SD card saving all work.
 ---
 
 ## Software
