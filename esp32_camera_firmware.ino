@@ -1,345 +1,212 @@
-/*
- * POINT CAMERA - MODULAR ESP32 FIRMWARE
- */
-
 #include "esp_camera.h"
+#include "SD_MMC.h"
+#include "FS.h"
+#include "soc/soc.h"
+#include "soc/rtc_cntl_reg.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <SPI.h>
-#include <SD.h>
-#include <FS.h>
+
+// Pins
+#define OLED_SDA 13
+#define OLED_SCL 4   // PCB uses GPIO 4 (avoid GPIO 3, which conflicts with ESP32-CAM-MB RX)
+#define BTN_PIN  12  // Resistor-ladder ADC input on PCB
+
+// AI-Thinker ESP32-CAM camera pins
+#define PWDN_GPIO_NUM   32
+#define RESET_GPIO_NUM  -1
+#define XCLK_GPIO_NUM    0
+#define SIOD_GPIO_NUM   26
+#define SIOC_GPIO_NUM   27
+#define Y9_GPIO_NUM     35
+#define Y8_GPIO_NUM     34
+#define Y7_GPIO_NUM     39
+#define Y6_GPIO_NUM     36
+#define Y5_GPIO_NUM     21
+#define Y4_GPIO_NUM     19
+#define Y3_GPIO_NUM     18
+#define Y2_GPIO_NUM      5
+#define VSYNC_GPIO_NUM  25
+#define HREF_GPIO_NUM   23
+#define PCLK_GPIO_NUM   22
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+
+int picCounter = 1;
+bool sdOK = false;
+bool oledOK = false;
 
 
-#define I2C_SDA_PIN       21   // J_ESP_TOP Pin 18 (GPIO 21 / SDA)
-#define I2C_SCL_PIN       22   // J_ESP_BOT Pin 10 (GPIO 22 / SCL)
-#define OLED_RESET_PIN    -1
-#define SCREEN_WIDTH      128
-#define SCREEN_HEIGHT     64
-#define OLED_I2C_ADDR     0x3C
-
-#define PIN_BTN_SHUTTER   18   // SW2 (Top Shoulder) -> J_ESP_BOT Pin 17 (GPIO 18)
-#define PIN_BTN_UP        15   // SW3 (D-Pad UP)     -> J_ESP_BOT Pin 16 (GPIO 15)
-#define PIN_BTN_RIGHT     2    // SW6 (D-Pad RIGHT)  -> J_ESP_BOT Pin 14 (GPIO 2)
-#define PIN_BTN_LEFT      4    // SW5 (D-Pad LEFT)   -> J_ESP_BOT Pin 13 (GPIO 4)
-#define PIN_BTN_DOWN      17   // SW4 (D-Pad DOWN)   -> J_ESP_BOT Pin 11 (GPIO 17)
-
-#define PIN_SD_MISO       14   // J4.4 (MISO) -> J_ESP_TOP Pin 12 (GPIO 14)
-#define PIN_SD_MOSI       12   // J4.3 (MOSI) -> J_ESP_TOP Pin 13 (GPIO 12)
-#define PIN_SD_SCK        13   // J4.2 (SCK)  -> J_ESP_TOP Pin 15 (GPIO 13)
-#define PIN_SD_CS         10   // J4.1 (CS)   -> J_ESP_TOP Pin 17 (GPIO 10)
-
-#define PWDN_GPIO_NUM     -1
-#define RESET_GPIO_NUM    -1
-#define XCLK_GPIO_NUM     15
-#define SIOD_GPIO_NUM     21
-#define SIOC_GPIO_NUM     18
-
-#define Y9_GPIO_NUM       16
-#define Y8_GPIO_NUM       46
-#define Y7_GPIO_NUM       45
-#define Y6_GPIO_NUM       48
-#define Y5_GPIO_NUM       47
-#define Y4_GPIO_NUM       39
-#define Y3_GPIO_NUM       40
-#define Y2_GPIO_NUM       41
-#define VSYNC_GPIO_NUM    42
-#define HREF_GPIO_NUM     2
-#define PCLK_GPIO_NUM     1
-
-
-
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET_PIN);
-
-uint32_t photo_counter = 0;
-bool sd_card_mounted = false;
-bool camera_present = false;
-float battery_voltage = 4.2;
-int battery_percent = 100;
-
-enum CameraMode {
-  MODE_NORMAL = 0,
-  MODE_RETRO_WARM,
-  MODE_BW,
-  MODE_SEPIA,
-  MODE_COUNT
+const uint8_t bayer[4][4] = {
+  { 0,  8,  2, 10},
+  {12,  4, 14,  6},
+  { 3, 11,  1,  9},
+  {15,  7, 13,  5}
 };
 
-CameraMode current_mode = MODE_NORMAL;
-const char* mode_names[] = {"NORMAL", "RETRO", "B&W", "SEPIA"};
-
-
-unsigned long last_shutter_time = 0;
-const unsigned long DEBOUNCE_MS = 250;
-
-
-void init_gpio() {
-  pinMode(PIN_BTN_SHUTTER, INPUT_PULLUP);
-  pinMode(PIN_BTN_UP,      INPUT_PULLUP);
-  pinMode(PIN_BTN_DOWN,    INPUT_PULLUP);
-  pinMode(PIN_BTN_LEFT,    INPUT_PULLUP);
-  pinMode(PIN_BTN_RIGHT,   INPUT_PULLUP);
-}
-
-void init_oled() {
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR)) {
-    Serial.println("[ERROR] SSD1306 allocation failed");
-    return;
-  }
-  display.setRotation(2); 
-  display.clearDisplay();
-  display.setTextColor(SSD1306_WHITE);
-  display.setTextSize(1);
-  display.setCursor(10, 15);
-  display.println("POINT CAMERA");
-  display.setCursor(18, 35);
-  display.println("MODULAR ESP32");
-  display.display();
-  delay(1200);
-}
-
-void init_sd() {
-  SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
-  if (!SD.begin(PIN_SD_CS)) {
-    Serial.println("[WARN] Card Mount Failed, retrying...");
-    sd_card_mounted = false;
-  } else {
-    sd_card_mounted = true;
-    uint8_t cardType = SD.cardType();
-    if (cardType == CARD_NONE) {
-      sd_card_mounted = false;
-      Serial.println("[ERROR] No SD card attached");
-    } else {
-      if (!SD.exists("/DCIM")) {
-        SD.mkdir("/DCIM");
-      }
- 
-      File root = SD.open("/DCIM");
-      if (root) {
-        File file = root.openNextFile();
-        while (file) {
-          if (!file.isDirectory()) {
-            photo_counter++;
-          }
-          file = root.openNextFile();
-        }
-        root.close();
-      }
-    }
-  }
-}
-
-bool init_camera() {
-  camera_config_t config;
+bool initCamera(pixformat_t fmt, framesize_t size) {
+  camera_config_t config = {};  
   config.ledc_channel = LEDC_CHANNEL_0;
   config.ledc_timer   = LEDC_TIMER_0;
-  config.pin_d0       = Y2_GPIO_NUM;
-  config.pin_d1       = Y3_GPIO_NUM;
-  config.pin_d2       = Y4_GPIO_NUM;
-  config.pin_d3       = Y5_GPIO_NUM;
-  config.pin_d4       = Y6_GPIO_NUM;
-  config.pin_d5       = Y7_GPIO_NUM;
-  config.pin_d6       = Y8_GPIO_NUM;
-  config.pin_d7       = Y9_GPIO_NUM;
-  config.pin_xclk     = XCLK_GPIO_NUM;
-  config.pin_pclk     = PCLK_GPIO_NUM;
-  config.pin_vsync    = VSYNC_GPIO_NUM;
-  config.pin_href     = HREF_GPIO_NUM;
+  config.pin_d0 = Y2_GPIO_NUM;
+  config.pin_d1 = Y3_GPIO_NUM;
+  config.pin_d2 = Y4_GPIO_NUM;
+  config.pin_d3 = Y5_GPIO_NUM;
+  config.pin_d4 = Y6_GPIO_NUM;
+  config.pin_d5 = Y7_GPIO_NUM;
+  config.pin_d6 = Y8_GPIO_NUM;
+  config.pin_d7 = Y9_GPIO_NUM;
+  config.pin_xclk  = XCLK_GPIO_NUM;
+  config.pin_pclk  = PCLK_GPIO_NUM;
+  config.pin_vsync = VSYNC_GPIO_NUM;
+  config.pin_href  = HREF_GPIO_NUM;
   config.pin_sccb_sda = SIOD_GPIO_NUM;
   config.pin_sccb_scl = SIOC_GPIO_NUM;
-  config.pin_pwdn     = PWDN_GPIO_NUM;
-  config.pin_reset    = RESET_GPIO_NUM;
+  config.pin_pwdn  = PWDN_GPIO_NUM;
+  config.pin_reset = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
-  config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size   = FRAMESIZE_QSXGA; 
-  config.jpeg_quality = 10;           
-  config.fb_count     = 2;
-  config.fb_location  = CAMERA_FB_IN_PSRAM;
-  config.grab_mode    = CAMERA_GRAB_LATEST;
+  config.pixel_format = fmt;
+  config.frame_size   = size;
+  config.jpeg_quality = 10;
+  config.fb_count     = 1;
+  config.fb_location  = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
+  config.grab_mode    = CAMERA_GRAB_WHEN_EMPTY;  
 
-  esp_err_t err = esp_camera_init(&config);
-  if (err != ESP_OK) {
-    Serial.printf("[ERROR] Camera init failed with error 0x%x\n", err);
-    return false;
-  }
-
-
-  sensor_t *s = esp_camera_sensor_get();
-  if (s != NULL) {
-    s->set_brightness(s, 0);     // -2 to 2
-    s->set_contrast(s, 0);       // -2 to 2
-    s->set_saturation(s, 0);     // -2 to 2
-    s->set_special_effect(s, 0); // 0 = No effect
-    s->set_whitebal(s, 1);       // 1 = Enable AWB
-    s->set_awb_gain(s, 1);       // 1 = Enable AWB gain
-  }
-  return true;
+  return esp_camera_init(&config) == ESP_OK;
 }
 
-
-
-void update_battery() {
-  battery_voltage = 5.0;
-  battery_percent = 100;
+bool startPreviewMode() {
+  return initCamera(PIXFORMAT_GRAYSCALE, FRAMESIZE_QQVGA);
 }
 
-void update_display(const char* status_msg = NULL) {
+void showMessage(const char *l1, const char *l2 = "") {
+  if (!oledOK) return;
   display.clearDisplay();
-  
-
   display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.printf("PWR: USB 5V [OK]");
-
-  display.setCursor(0, 14);
-  display.printf("MODE: [%s]", mode_names[current_mode]);
-
-  display.setTextSize(2);
-  display.setCursor(0, 28);
-  display.printf("#%04d", photo_counter);
-
-  display.setTextSize(1);
-  display.setCursor(0, 52);
-  if (status_msg != NULL) {
-    display.print(status_msg);
-  } else if (!sd_card_mounted) {
-    display.print("NO SD CARD!");
-  } else {
-    uint64_t bytes_free = (SD.totalBytes() - SD.usedBytes()) / (1024 * 1024);
-    display.printf("SD: %llu MB FREE", bytes_free);
-  }
-
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 20);
+  display.println(l1);
+  display.setCursor(0, 36);
+  display.println(l2);
   display.display();
 }
 
-void capture_photo() {
+void drawPreview() {
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) return;
 
-  display.invertDisplay(true);
-  delay(60);
-  display.invertDisplay(false);
-
-  photo_counter++;
-
-  if (camera_present) {
-  
-    if (!sd_card_mounted) {
-      update_display("ERR: NO SD CARD");
-      delay(1000);
-      return;
+  if (oledOK && fb->format == PIXFORMAT_GRAYSCALE) {
+    display.clearDisplay();
+    for (int y = 0; y < 64; y++) {
+      int sy = (y * fb->height) / 64;
+      for (int x = 0; x < 128; x++) {
+        int sx = (x * fb->width) / 128;
+        uint8_t g = fb->buf[sy * fb->width + sx];
+        uint8_t threshold = bayer[y & 3][x & 3] * 16 + 8;
+        if (g > threshold) {
+          display.drawPixel(x, y, SSD1306_WHITE);
+        }
+      }
     }
-
-    update_display("CAPTURING...");
-
-    camera_fb_t *fb = esp_camera_fb_get();
-    if (!fb) {
-      Serial.println(F("[ERROR] Hardware camera capture failed"));
-      update_display("CAPTURE FAIL!");
-      delay(1000);
-      return;
-    }
-
-    char path[32];
-    sprintf(path, "/DCIM/IMG_%04d.JPG", photo_counter);
-
-    File file = SD.open(path, FILE_WRITE);
-    if (!file) {
-      Serial.printf("[ERROR] Failed to open file: %s\n", path);
-      update_display("FILE WRITE ERR");
-    } else {
-      file.write(fb->buf, fb->len);
-      file.close();
-      Serial.printf("[SUCCESS] Hardware photo saved to %s (%u bytes)\n", path, fb->len);
-      update_display("PHOTO SAVED!");
-    }
-
-    esp_camera_fb_return(fb);
-  } else {
-  
-    Serial.printf("CMD:CAPTURE|COUNT:%04d|MODE:%s\n", photo_counter, mode_names[current_mode]);
-    Serial.printf("[WEBCAM TRIGGER] Snapped via Laptop Webcam! Image: IMG_%04d.JPG [Mode: %s]\n", photo_counter, mode_names[current_mode]);
-
-    update_display("WEBCAM SNAP!");
-    delay(400);
-    update_display("PHOTO SAVED!");
+    display.display();
   }
 
-  delay(600);
+  esp_camera_fb_return(fb);
 }
 
+bool shutterPressed() {
+
+  return analogRead(BTN_PIN) > 3550;
+}
+
+void capturePhoto() {
+  if (!sdOK) {
+    showMessage("No SD card!");
+    delay(1500);
+    return;
+  }
+
+  showMessage("Taking photo...");
+
+  esp_camera_deinit();
+  if (!initCamera(PIXFORMAT_JPEG, psramFound() ? FRAMESIZE_UXGA : FRAMESIZE_SVGA)) {
+    showMessage("Camera error");
+    delay(1500);
+    startPreviewMode();
+    return;
+  }
+
+  // Let auto-exposure settle
+  for (int i = 0; i < 5; i++) {
+    camera_fb_t *f = esp_camera_fb_get();
+    if (f) esp_camera_fb_return(f);
+    delay(60);
+  }
+
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) {
+    showMessage("Capture failed");
+  } else {
+    char path[24];
+    do {
+      snprintf(path, sizeof(path), "/pic_%04d.jpg", picCounter++);
+    } while (SD_MMC.exists(path));
+
+    File file = SD_MMC.open(path, FILE_WRITE);
+    if (file) {
+      file.write(fb->buf, fb->len);
+      file.close();
+      showMessage("Saved!", path + 1);
+    } else {
+      showMessage("SD write failed");
+    }
+    esp_camera_fb_return(fb);
+  }
+  delay(1500);
+
+  esp_camera_deinit();
+  if (!startPreviewMode()) {
+    showMessage("Preview restart", "failed");
+    delay(1500);
+  }
+}
 
 void setup() {
-  Serial.begin(115200);
-  delay(500);
-  Serial.println(F("\n=============================================="));
-  Serial.println(F("              POINT CAMERA                    "));
-  Serial.println(F("=============================================="));
+  WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
 
-  init_gpio();
-  init_oled();
-  init_sd();
+  Wire.begin(OLED_SDA, OLED_SCL);
+  Wire.setClock(400000);
+  oledOK = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  showMessage("Starting...");
 
-  
-  camera_present = init_camera();
+  // 1-bit SD mode frees up GPIO 12, 13, and 4
+  sdOK = SD_MMC.begin("/sdcard", true);
 
-  if (camera_present) {
-    Serial.println(F("[CAM] Hardware OV2640/OV5640 detected & active!"));
-    update_battery();
-    update_display("READY: OV2640");
+  if (!startPreviewMode()) {
+    showMessage("Camera init", "failed");
+    while (true) delay(1000);
+  }
+
+  // Advance counter once on boot so capture doesn't scan from 1 every shot
+  if (sdOK) {
+    char path[24];
+    while (true) {
+      snprintf(path, sizeof(path), "/pic_%04d.jpg", picCounter);
+      if (!SD_MMC.exists(path)) break;
+      picCounter++;
+    }
   } else {
-    Serial.println(F("[WARN] No camera hardware detected in circuit!"));
-    Serial.println(F("[FALLBACK] >> LAPTOP WEBCAM BRIDGE MODE ACTIVATED <<"));
-    Serial.println(F("[INFO] Open 'webcam_bridge.html' in your browser (Chrome/Edge)"));
-    Serial.println(F("[INFO] Or run: python laptop_webcam_bridge.py"));
-    Serial.println(F("[INFO] Pressing the circuit Shutter button will now snap your laptop webcam!"));
-    update_battery();
-    update_display("READY: WEBCAM");
+    showMessage("SD card not found");
+    delay(1500);
   }
 }
 
 void loop() {
-  unsigned long now = millis();
+  drawPreview();
 
-
-  if (digitalRead(PIN_BTN_SHUTTER) == LOW) {
-    if (now - last_shutter_time > DEBOUNCE_MS) {
-      last_shutter_time = now;
-      capture_photo();
-      update_display();
-    }
+  static uint32_t lastPress = 0;
+  if (shutterPressed() && millis() - lastPress > 500) {
+    lastPress = millis();
+    capturePhoto();
   }
-
- 
-  if (digitalRead(PIN_BTN_RIGHT) == LOW) {
-    if (now - last_shutter_time > DEBOUNCE_MS) {
-      last_shutter_time = now;
-      current_mode = (CameraMode)((current_mode + 1) % MODE_COUNT);
-
-      Serial.printf("CMD:FILTER|MODE:%s\n", mode_names[current_mode]);
-
-      if (camera_present) {
-        sensor_t *s = esp_camera_sensor_get();
-        if (s != NULL) {
-          if (current_mode == MODE_NORMAL)      s->set_special_effect(s, 0); 
-          else if (current_mode == MODE_RETRO_WARM) {
-            s->set_special_effect(s, 0);
-            s->set_saturation(s, 2);
-          }
-          else if (current_mode == MODE_BW)     s->set_special_effect(s, 2); 
-          else if (current_mode == MODE_SEPIA)  s->set_special_effect(s, 1); 
-        }
-      }
-      update_display();
-    }
-  }
-
-
-  static unsigned long last_bat_update = 0;
-  if (now - last_bat_update > 5000) {
-    last_bat_update = now;
-    update_battery();
-    update_display();
-  }
-
-  delay(20);
 }
